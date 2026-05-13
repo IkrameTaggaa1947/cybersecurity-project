@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Session Fixation Attack Demo</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            color: white;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        @media (max-width: 768px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 12px 48px rgba(0,0,0,0.3);
+        }
+
+        .card h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 1.5em;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .card.attacker {
+            border-left: 5px solid #d32f2f;
+        }
+
+        .card.attacker h2 {
+            color: #d32f2f;
+        }
+
+        .card.victim {
+            border-left: 5px solid #388e3c;
+        }
+
+        .card.victim h2 {
+            color: #388e3c;
+        }
+
+        .step {
+            background: #f5f5f5;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            border-left: 4px solid #667eea;
+        }
+
+        .step.active {
+            background: #e3f2fd;
+            border-left: 4px solid #2196F3;
+        }
+
+        .step-number {
+            display: inline-block;
+            background: #667eea;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 30px;
+            margin-right: 10px;
+            font-weight: bold;
+        }
+
+        .step.active .step-number {
+            background: #2196F3;
+        }
+
+        input[type="text"],
+        input[type="email"],
+        input[type="password"],
+        button {
+            padding: 12px;
+            margin: 10px 0;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            width: 100%;
+        }
+
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background: #764ba2;
+        }
+
+        button.danger {
+            background: #d32f2f;
+        }
+
+        button.danger:hover {
+            background: #b71c1c;
+        }
+
+        button.success {
+            background: #388e3c;
+        }
+
+        button.success:hover {
+            background: #2e7d32;
+        }
+
+        .info-box {
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            border-radius: 6px;
+            padding: 15px;
+            margin: 15px 0;
+            color: #856404;
+        }
+
+        .info-box.error {
+            background: #f8d7da;
+            border-color: #f5c6cb;
+            color: #721c24;
+        }
+
+        .info-box.success {
+            background: #d4edda;
+            border-color: #c3e6cb;
+            color: #155724;
+        }
+
+        .code-block {
+            background: #2d2d2d;
+            color: #f8f8f2;
+            padding: 15px;
+            border-radius: 6px;
+            overflow-x: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            margin: 15px 0;
+        }
+
+        .session-id {
+            background: #e8eaf6;
+            padding: 10px;
+            border-radius: 4px;
+            font-family: monospace;
+            margin: 10px 0;
+            word-break: break-all;
+            color: #667eea;
+            font-weight: bold;
+        }
+
+        .timeline {
+            position: relative;
+            padding: 20px 0;
+        }
+
+        .timeline-item {
+            padding: 15px;
+            background: #f5f5f5;
+            border-radius: 6px;
+            margin: 10px 0;
+            padding-left: 40px;
+            position: relative;
+        }
+
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            left: 15px;
+            top: 20px;
+            width: 12px;
+            height: 12px;
+            background: #667eea;
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 0 0 3px #667eea;
+        }
+
+        .timeline-item.active::before {
+            background: #2196F3;
+            box-shadow: 0 0 0 3px #2196F3;
+        }
+
+        .result-box {
+            background: #fafafa;
+            padding: 20px;
+            border-radius: 8px;
+            border-left: 5px solid #667eea;
+            margin-top: 20px;
+        }
+
+        .emoji {
+            font-size: 1.2em;
+        }
+
+        .divider {
+            text-align: center;
+            margin: 30px 0;
+            color: white;
+            font-size: 1.2em;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚨 Démonstration de Session Fixation</h1>
+
+        <!-- Partie 1: Attaquant prépare -->
+        <div class="card attacker">
+            <h2><span class="emoji">🚨</span> Étape 1: L'Attaquant Prépare</h2>
+            
+            <div class="step active">
+                <span class="step-number">1</span>
+                <strong>Attaquant choisit un SessionID connu</strong>
+            </div>
+
+            <input type="text" id="attackerSessionId" placeholder="SessionID (ex: ATTACKER_SESSION_123)" value="ATTACKER_SESSION_DEMO_789">
+            
+            <button onclick="generateAttackerLink()">
+                📋 Générer le Lien Malveillant
+            </button>
+
+            <div id="maliciousLink" style="display:none;">
+                <div class="info-box success">
+                    ✅ Lien malveillant généré!
+                </div>
+                <strong>Lien d'attaque (à envoyer à la victime):</strong>
+                <div class="code-block" id="linkDisplay"></div>
+                <button onclick="copyToClipboard('linkDisplay')">📋 Copier le lien</button>
+            </div>
+        </div>
+
+        <div class="divider">⬇️ La victime clique sur le lien ⬇️</div>
+
+        <!-- Partie 2: Victime clique et se connecte -->
+        <div class="card victim">
+            <h2><span class="emoji">👤</span> Étape 2: La Victime Clique et Se Connecte</h2>
+            
+            <div class="step active">
+                <span class="step-number">2</span>
+                <strong>Victime clique le lien malveillant (avec sessionId fixe)</strong>
+            </div>
+
+            <div class="info-box">
+                📝 <strong>Formulaire de Connexion de la Victime</strong><br>
+                SessionID reçu du lien: <span id="victimSessionId" class="session-id"></span>
+            </div>
+
+            <input type="text" id="victimUsername" placeholder="Username" value="testuser123">
+            <input type="password" id="victimPassword" placeholder="Password" value="password123">
+
+            <button class="success" onclick="victimLogin()">
+                🔓 Victime se Connecte
+            </button>
+
+            <div id="victimLoginResult" style="display:none;">
+                <div class="info-box success">
+                    ✅ Victime connectée!
+                </div>
+                <strong>Réponse du serveur:</strong>
+                <div class="code-block" id="victimLoginResponse"></div>
+            </div>
+        </div>
+
+        <div class="divider">⬇️ Attaquant hijacke la session ⬇️</div>
+
+        <!-- Partie 3: Attaquant hijacke -->
+        <div class="card attacker">
+            <h2><span class="emoji">🎯</span> Étape 3: L'Attaquant Hijacke</h2>
+            
+            <div class="step">
+                <span class="step-number">3</span>
+                <strong>Attaquant utilise le MÊME SessionID pour accéder au compte</strong>
+            </div>
+
+            <div class="info-box">
+                L'attaquant n'a pas besoin de se connecter!<br>
+                Il utilise juste le SessionID qu'il connaît:
+                <div class="session-id" id="attackerSessionIdDisplay"></div>
+            </div>
+
+            <button class="danger" onclick="attackerHijack()">
+                🔓 Attaquant Hijacke le Compte
+            </button>
+
+            <div id="attackerHijackResult" style="display:none;">
+                <div class="info-box error">
+                    🚨 HIJACK RÉUSSI!
+                </div>
+                <strong>Données du compte de la victime accédées par l'attaquant:</strong>
+                <div class="code-block" id="hijackResponse"></div>
+            </div>
+        </div>
+
+        <!-- Résumé -->
+        <div style="margin-top: 30px;">
+            <div class="result-box">
+                <h2 style="color: #d32f2f; margin-bottom: 15px;">📊 Résumé de l'Attaque</h2>
+                
+                <div class="timeline">
+                    <div class="timeline-item active" id="timeline1">
+                        <strong>1. Attaquant crée:</strong><br>
+                        SessionID = <span id="tl1-session" style="font-family: monospace; color: #d32f2f;"></span>
+                    </div>
+
+                    <div class="timeline-item" id="timeline2">
+                        <strong>2. Victime reçoit et se connecte avec:</strong><br>
+                        SessionID = <span id="tl2-session" style="font-family: monospace; color: #388e3c;"></span><br>
+                        ❌ Le SessionID N'EST PAS RÉGÉNÉRÉ après login!
+                    </div>
+
+                    <div class="timeline-item" id="timeline3">
+                        <strong>3. Attaquant utilise le MÊME SessionID:</strong><br>
+                        SessionID = <span id="tl3-session" style="font-family: monospace; color: #d32f2f;"></span><br>
+                        ✅ Accès complet au compte de la victime!
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Instructions -->
+        <div style="background: white; border-radius: 12px; padding: 25px; margin-top: 30px; box-shadow: 0 8px 32px rgba(0,0,0,0.2);">
+            <h2 style="color: #667eea; margin-bottom: 15px;">📖 Instructions Complètes</h2>
+            
+            <ol style="line-height: 1.8; margin-left: 20px;">
+                <li><strong>Cliquez "Générer le Lien Malveillant"</strong> - Cela crée un lien avec un SessionID connu</li>
+                <li><strong>Le lien est généré:</strong> <code style="background: #f5f5f5; padding: 5px 10px; border-radius: 4px;">http://localhost:5002/api/auth/login?sessionId=...</code></li>
+                <li><strong>Cliquez "Victime se Connecte"</strong> - Simule la victime qui clique le lien et se connecte</li>
+                <li><strong>Observez le SessionID:</strong> Il reste IDENTIQUE après login ❌</li>
+                <li><strong>Cliquez "Attaquant Hijacke le Compte"</strong> - L'attaquant utilise le même SessionID</li>
+                <li><strong>Résultat:</strong> 🚨 L'attaquant accède au compte de la victime!</li>
+            </ol>
+
+            <div class="info-box" style="margin-top: 20px;">
+                <strong>💡 Pourquoi c'est dangereux?</strong><br>
+                ✅ L'attaquant connaît le SessionID<br>
+                ✅ Le SessionID ne change JAMAIS après login<br>
+                ✅ L'attaquant peut accéder au compte sans mot de passe<br>
+                ✅ C'est une vulnérabilité critique!
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:5002/api';
+
+        // Générer le lien malveillant
+        function generateAttackerLink() {
+            const sessionId = document.getElementById('attackerSessionId').value;
+            if (!sessionId) {
+                alert('Entrez un SessionID');
+                return;
+            }
+
+            const maliciousUrl = `${API_BASE}/auth/login?sessionId=${sessionId}`;
+            
+            document.getElementById('linkDisplay').textContent = maliciousUrl;
+            document.getElementById('maliciousLink').style.display = 'block';
+            document.getElementById('victimSessionId').textContent = sessionId;
+            document.getElementById('victimSessionId').style.display = 'block';
+
+            // Update timeline
+            document.getElementById('tl1-session').textContent = sessionId;
+            document.getElementById('tl1-session').style.color = '#d32f2f';
+        }
+
+        // Victime se connecte
+        async function victimLogin() {
+            const sessionId = document.getElementById('victimSessionId').textContent;
+            const username = document.getElementById('victimUsername').value;
+            const password = document.getElementById('victimPassword').value;
+
+            if (!sessionId || !username || !password) {
+                alert('Remplissez tous les champs');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/auth/login?sessionId=${sessionId}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ username, password })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    document.getElementById('victimLoginResponse').textContent = JSON.stringify(data, null, 2);
+                    document.getElementById('victimLoginResult').style.display = 'block';
+
+                    // Update timeline
+                    const returnedSessionId = data.sessionId;
+                    document.getElementById('tl2-session').textContent = returnedSessionId;
+                    document.getElementById('tl2-session').style.color = '#388e3c';
+                    document.getElementById('timeline2').classList.add('active');
+
+                    // Show that SessionID is the same
+                    document.getElementById('attackerSessionIdDisplay').textContent = returnedSessionId;
+
+                    // Update timeline 3
+                    document.getElementById('tl3-session').textContent = returnedSessionId;
+                    document.getElementById('tl3-session').style.color = '#d32f2f';
+                } else {
+                    alert('Erreur de connexion: ' + data.error);
+                }
+            } catch (error) {
+                alert('Erreur: ' + error.message);
+            }
+        }
+
+        // Attaquant hijacke
+        async function attackerHijack() {
+            const sessionId = document.getElementById('attackerSessionIdDisplay').textContent;
+
+            if (!sessionId) {
+                alert('Veuillez d\'abord connecter la victime');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/auth/login-attack?sessionId=${sessionId}`, {
+                    method: 'GET'
+                });
+
+                const data = await response.json();
+
+                document.getElementById('hijackResponse').textContent = JSON.stringify(data, null, 2);
+                document.getElementById('attackerHijackResult').style.display = 'block';
+
+                // Update timeline
+                document.getElementById('timeline3').classList.add('active');
+            } catch (error) {
+                alert('Erreur: ' + error.message);
+            }
+        }
+
+        // Copier le lien
+        function copyToClipboard(elementId) {
+            const element = document.getElementById(elementId);
+            const text = element.textContent;
+            navigator.clipboard.writeText(text).then(() => {
+                alert('Lien copié!');
+            });
+        }
+    </script>
+</body>
+</html>

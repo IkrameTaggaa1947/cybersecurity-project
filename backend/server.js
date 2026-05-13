@@ -35,7 +35,15 @@ Comment.belongsTo(Article, { foreignKey: 'articleId' });
 global.db = { sequelize, User, Article, Comment };
 
 app.use(cors({
-  origin: true,
+  origin: function(origin, callback) {
+    // Allow requests from http://localhost:3000 and from no origin (mobile apps, Postman, etc)
+    const allowedOrigins = ['http://localhost:3000', 'http://localhost:5000', 'http://localhost:5001', 'http://localhost:5002', undefined];
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
   credentials: true
 }));
 app.use(express.json({ limit: '10mb' }));
@@ -76,6 +84,17 @@ async function seedDemoData() {
     defaults: {
       username: 'testuser',
       email: 'testuser@blog.local',
+      password: 'password123',
+      role: 'user',
+      isActive: true
+    }
+  });
+
+  await User.findOrCreate({
+    where: { username: 'testuser123' },
+    defaults: {
+      username: 'testuser123',
+      email: 'testuser123@blog.local',
       password: 'password123',
       role: 'user',
       isActive: true

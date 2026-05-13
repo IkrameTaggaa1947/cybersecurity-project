@@ -1,11 +1,15 @@
 const SECURE_API = 'http://localhost:5000/api';
 const VULNERABLE_API = 'http://localhost:5001/api';
+const SESSION_FIXATION_API = 'http://localhost:5002/api';
 let API_URL = SECURE_API;
 let currentUser = null;
 let isVulnerableMode = false;
+let isSessionFixationMode = false;
+let fixedSessionId = null;
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', () => {
+  detectSessionFixationAttack();
   loadUserFromStorage();
   updateNavigation();
   loadBackendMode();
@@ -14,6 +18,50 @@ document.addEventListener('DOMContentLoaded', () => {
 // Cookie-backed session state for the intentionally CSRF-vulnerable lab.
 function saveUserToStorage(user) {
   currentUser = user;
+  // Also save to cookie so it persists across page loads
+  if (user) {
+    const userJson = encodeURIComponent(JSON.stringify(user));
+    document.cookie = `currentUser=${userJson}; path=/; max-age=604800`;
+  }
+}
+
+// ⚠️ DETECT SESSION FIXATION ATTACK
+function detectSessionFixationAttack() {
+  const params = new URLSearchParams(window.location.search);
+  const sessionId = params.get('sessionId');
+  
+  if (sessionId) {
+    console.warn('🚨 [SESSION FIXATION] Detected fixed sessionId in URL:', sessionId);
+    fixedSessionId = sessionId;
+    isSessionFixationMode = true;
+    
+    // Store in cookie for later use
+    document.cookie = `sessionId=${sessionId}; path=/; max-age=86400`;
+    document.cookie = `isSessionFixation=true; path=/; max-age=86400`;
+    
+    // Use session fixation backend
+    API_URL = SESSION_FIXATION_API;
+    isVulnerableMode = false;
+    
+    // Show warning to victim (for educational purposes)
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => {
+        showSessionFixationWarning(sessionId);
+      });
+    } else {
+      showSessionFixationWarning(sessionId);
+    }
+  }
+}
+
+function showSessionFixationWarning(sessionId) {
+  const notification = document.getElementById('notification');
+  if (notification) {
+    showNotification(
+      '⚠️ DEBUG: Session Fixation Detected! SessionId: ' + sessionId.substring(0, 20) + '...',
+      'warning'
+    );
+  }
 }
 
 function loadUserFromStorage() {
@@ -32,6 +80,12 @@ function loadUserFromStorage() {
 
 // Backend mode toggle
 function loadBackendMode() {
+  // Si déjà en mode session fixation, ne pas modifier
+  if (isSessionFixationMode) {
+    console.log('🚨 [SESSION FIXATION MODE] Active - Using backend 5002');
+    return;
+  }
+  
   const saved = localStorage.getItem('useVulnerableBackend');
   if (saved === 'true') {
     isVulnerableMode = true;
@@ -43,6 +97,12 @@ function loadBackendMode() {
 }
 
 function setBackendMode(vulnerable) {
+  // Don't allow switching if in session fixation mode
+  if (isSessionFixationMode) {
+    console.warn('🚨 [SESSION FIXATION] Cannot switch backends during attack');
+    return;
+  }
+  
   isVulnerableMode = vulnerable;
   API_URL = vulnerable ? VULNERABLE_API : SECURE_API;
   localStorage.setItem('useVulnerableBackend', vulnerable ? 'true' : 'false');
@@ -54,14 +114,25 @@ async function logout() {
   } catch (error) {
     console.warn(error.message);
   }
+  // Clear all auth-related data
   currentUser = null;
+  // Clear currentUser cookie
+  document.cookie = 'currentUser=; path=/; max-age=0';
+  document.cookie = 'authToken=; path=/; max-age=0';
   updateNavigation();
   window.location.href = 'login.html';
 }
 
 // API Calls
 async function apiCall(endpoint, options = {}) {
-  const url = `${API_URL}${endpoint}`;
+  let url = `${API_URL}${endpoint}`;
+  
+  // ⚠️ SESSION FIXATION: Add fixed sessionId to URL if in attack mode
+  if (isSessionFixationMode && fixedSessionId) {
+    const separator = url.includes('?') ? '&' : '?';
+    url += `${separator}sessionId=${fixedSessionId}`;
+  }
+  
   const headers = {
     'Content-Type': 'application/json',
     ...options.headers
@@ -70,7 +141,7 @@ async function apiCall(endpoint, options = {}) {
   const response = await fetch(url, {
     ...options,
     headers,
-    credentials: isVulnerableMode ? 'omit' : 'include'
+    credentials: isVulnerableMode || isSessionFixationMode ? 'omit' : 'include'
   });
 
   if (!response.ok) {
@@ -118,14 +189,34 @@ async function login(email, password) {
 // Login with username
 async function loginWithUsername(username, password) {
   try {
-    // Use different endpoint based on backend mode
-    const endpoint = isVulnerableMode ? '/vulnerable/login' : '/auth/login';
+    // Determine endpoint based on backend
+    let endpoint = '/auth/login';
+    
+    if (isVulnerableMode && !isSessionFixationMode) {
+      endpoint = '/vulnerable/login';
+    } else if (isSessionFixationMode) {
+      // ⚠️ SESSION FIXATION: Use auth/login endpoint (works with 5002)
+      endpoint = '/auth/login';
+    }
+    
     const data = await apiCall(endpoint, {
       method: 'POST',
       body: JSON.stringify({ username, password })
     });
+    
     saveUserToStorage(data.user);
-    showNotification('Login successful!', 'success');
+    
+    // ⚠️ SESSION FIXATION: Log the attack
+    if (isSessionFixationMode) {
+      console.warn('🚨 [SESSION FIXATION] Login successful with fixed sessionId:', fixedSessionId);
+      showNotification(
+        '✅ Connecté avec sessionId fixe! (Attaque en cours...)',
+        'warning'
+      );
+    } else {
+      showNotification('Login successful!', 'success');
+    }
+    
     window.location.href = 'home.html';
   } catch (error) {
     showNotification(error.message, 'error');

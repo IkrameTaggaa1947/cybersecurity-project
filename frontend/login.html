@@ -35,6 +35,18 @@
       </small>
     </div>
 
+    <!-- Session Fixation Detection -->
+    <div id="sessionFixationWarning" style="display: none; margin-bottom: 1.5rem; padding: 1rem; background: #fff3cd; border: 1px solid #ffc107; border-radius: 8px; color: #856404;">
+      <strong>⚠️ Session Fixation Attack Detected!</strong>
+      <div style="margin-top: 10px; font-size: 0.9em;">
+        SessionId: <span id="fixedSessionIdDisplay" style="font-family: monospace; background: #fff; padding: 5px; border-radius: 3px;"></span>
+        <br>
+        <small style="display: block; margin-top: 5px;">
+          💡 This sessionId is fixed and will NOT change after login. This is the vulnerability!
+        </small>
+      </div>
+    </div>
+
     <form onsubmit="handleLogin(event)">
       <div class="form-group">
         <label for="username">Username</label>
@@ -65,14 +77,32 @@
       const toggle = document.getElementById('vulnerableToggle');
       const status = document.getElementById('backendStatus');
 
-      // Load saved state
-      toggle.checked = isVulnerableMode;
-      updateBackendStatus();
+      // Check for session fixation attack
+      const params = new URLSearchParams(window.location.search);
+      const sessionId = params.get('sessionId');
+      
+      if (sessionId) {
+        // Show session fixation warning
+        document.getElementById('sessionFixationWarning').style.display = 'block';
+        document.getElementById('fixedSessionIdDisplay').textContent = sessionId;
+        
+        // Disable backend toggle
+        toggle.disabled = true;
+        toggle.checked = false;
+        status.textContent = '🚨 Session Fixation Mode (Backend 5002)';
+        status.style.color = '#d32f2f';
+      } else {
+        // Load saved state
+        toggle.checked = isVulnerableMode;
+        updateBackendStatus();
+      }
 
       // Update when toggle changes
       toggle.addEventListener('change', (e) => {
-        setBackendMode(e.target.checked);
-        updateBackendStatus();
+        if (!sessionId) {  // Only allow toggle if NOT in session fixation mode
+          setBackendMode(e.target.checked);
+          updateBackendStatus();
+        }
       });
     });
 

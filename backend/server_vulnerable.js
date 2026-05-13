@@ -25,6 +25,27 @@ const db = mysql.createPool({
 
 console.log('Vulnerable DB pool created - SQL injection enabled');
 
+// Seed demo data with plain passwords for SQL injection testing
+function seedVulnerableDemo() {
+    const query = `
+        INSERT IGNORE INTO Users (id, username, email, password, role, isActive, createdAt, updatedAt) 
+        VALUES 
+            (10, 'admin_plain', 'admin_plain@blog.local', 'admin123', 'admin', true, NOW(), NOW()),
+            (11, 'testuser_plain', 'testuser_plain@blog.local', 'password123', 'user', true, NOW(), NOW())
+    `;
+    
+    db.query(query, (err) => {
+        if (err && err.code !== 'ER_NO_REFERENCED_ROW') {
+            console.error('Seed error:', err.message);
+        } else {
+            console.log('✅ Vulnerable demo users created (plain passwords)');
+        }
+    });
+}
+
+// Call seed on startup
+setTimeout(seedVulnerableDemo, 1000);
+
 // Health check
 app.get('/api/health', (req, res) => {
     res.json({
@@ -72,6 +93,61 @@ app.post('/api/vulnerable/login', (req, res) => {
             });
         } else {
             console.log('Login failed: invalid credentials');
+            res.status(401).json({
+                success: false,
+                error: 'Invalid credentials'
+            });
+        }
+    });
+});
+
+// SECURE LOGIN ENDPOINT (for compatibility with frontend secure mode)
+app.post('/api/auth/login', (req, res) => {
+    const { username, email, password } = req.body;
+
+    console.log('Secure login attempt:', { username, email, password });
+
+    // Use email or username
+    const field = email ? 'email' : 'username';
+    const value = email || username;
+
+    const query = `SELECT * FROM Users WHERE ${field} = ?`;
+
+    db.query(query, [value], (err, results) => {
+        if (err) {
+            console.error('Login error:', err);
+            return res.status(500).json({
+                success: false,
+                error: err.message
+            });
+        }
+
+        if (results && results.length > 0) {
+            const user = results[0];
+            // Simple password check - works with both plain and bcrypt hashes
+            // For plain passwords: direct comparison
+            // For hashed: this will fail, but that's ok for this lab
+            if (user.password === password) {
+                console.log('Login success:', user.username);
+                res.json({
+                    success: true,
+                    message: 'Login successful',
+                    user: {
+                        id: user.id,
+                        username: user.username,
+                        email: user.email,
+                        role: user.role
+                    }
+                });
+            } else {
+                console.log('Login failed: invalid credentials');
+                res.status(401).json({
+                    success: false,
+                    error: 'Invalid credentials'
+                });
+            }
+        } else {
+            console.log('Login failed: user not found');
             res.status(401).json({
                 success: false,
                 error: 'Invalid credentials'
