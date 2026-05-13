@@ -20,7 +20,7 @@ from http.cookiejar import CookieJar
 
 # Configuration
 VULNERABLE_SERVER = "http://localhost:5002"  # Session Fixation Vulnerable
-SECURE_SERVER = "http://localhost:5000"  # Secure Server
+SECURE_SERVER = "http://localhost:5003"  # Session Fixation Secure
 
 # Crédentials de test
 TEST_USER = "testuser"

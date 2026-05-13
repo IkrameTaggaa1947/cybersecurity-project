@@ -78,6 +78,27 @@ services:
       - blog-network
     restart: unless-stopped
 
+  backend-session-secure:
+    build: ./backend
+    container_name: blog-backend-session-secure
+    command: node server_session_secure.js
+    environment:
+      PORT: 5003
+      PORT_SECURE: 5003
+      NODE_ENV: development
+      DB_HOST: mysql
+      DB_USER: blog_user
+      DB_PASSWORD: blog_password
+      DB_NAME: blog_platform
+    ports:
+      - "5003:5003"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - blog-network
+    restart: unless-stopped
+
   frontend:
     build: ./frontend
     container_name: blog-frontend
@@ -87,6 +108,7 @@ services:
       - backend
       - backend-vulnerable
       - backend-session-vulnerable
+      - backend-session-secure
     networks:
       - blog-network
     restart: unless-stopped
