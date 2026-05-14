@@ -241,6 +241,11 @@ function validateCsrfToken(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     return next();
   }
+
+  // Allow initial login/register requests before a CSRF token is issued
+  if (req.method === 'POST' && ['/login', '/register'].includes(req.path)) {
+    return next();
+  }
   
   const tokenFromCookie = req.cookies.csrfToken;
   const tokenFromHeader = req.headers['x-csrf-token'];

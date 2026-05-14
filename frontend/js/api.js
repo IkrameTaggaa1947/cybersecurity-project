@@ -1,19 +1,21 @@
-const SECURE_API = 'http://localhost:5000/api';
-const VULNERABLE_API = 'http://localhost:5001/api';
+const SECURE_API = 'http://localhost:5003/api';
+const VULNERABLE_API = 'http://localhost:5002/api';
 let API_URL = SECURE_API;
 let currentUser = null;
 let isVulnerableMode = false;
+let csrfToken = null;
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', () => {
   loadUserFromStorage();
-  updateNavigation();
   loadBackendMode();
+  refreshUserFromSession().finally(updateNavigation);
 });
 
-// Cookie-backed session state for the intentionally CSRF-vulnerable lab.
+// Cookie-backed UI state for the session fixation lab.
 function saveUserToStorage(user) {
   currentUser = user;
+  document.cookie = `currentUser=${encodeURIComponent(JSON.stringify(user))}; path=/; SameSite=Lax`;
 }
 
 function loadUserFromStorage() {
@@ -28,10 +30,19 @@ function loadUserFromStorage() {
       currentUser = null;
     }
   }
+
+  csrfToken = localStorage.getItem('csrfToken');
 }
 
 // Backend mode toggle
 function loadBackendMode() {
+  const params = new URLSearchParams(window.location.search);
+  const mode = params.get('mode');
+  if (mode === 'vulnerable' || mode === 'secure') {
+    setBackendMode(mode === 'vulnerable');
+    return;
+  }
+
   const saved = localStorage.getItem('useVulnerableBackend');
   if (saved === 'true') {
     isVulnerableMode = true;
@@ -46,6 +57,16 @@ function setBackendMode(vulnerable) {
   isVulnerableMode = vulnerable;
   API_URL = vulnerable ? VULNERABLE_API : SECURE_API;
   localStorage.setItem('useVulnerableBackend', vulnerable ? 'true' : 'false');
+  csrfToken = null;
+  localStorage.removeItem('csrfToken');
+}
+
+function getSessionFixationQuery() {
+  if (!isVulnerableMode) return '';
+
+  const params = new URLSearchParams(window.location.search);
+  const forcedSessionId = params.get('sessionId');
+  return forcedSessionId ? `?sessionId=${encodeURIComponent(forcedSessionId)}` : '';
 }
 
 async function logout() {
@@ -55,8 +76,21 @@ async function logout() {
     console.warn(error.message);
   }
   currentUser = null;
+  csrfToken = null;
+  localStorage.removeItem('csrfToken');
+  document.cookie = 'currentUser=; Max-Age=0; path=/';
   updateNavigation();
   window.location.href = 'login.html';
+}
+
+async function refreshUserFromSession() {
+  try {
+    const user = await getCurrentSessionUser();
+    saveUserToStorage(user);
+    return user;
+  } catch (error) {
+    return null;
+  }
 }
 
 // API Calls
@@ -67,10 +101,14 @@ async function apiCall(endpoint, options = {}) {
     ...options.headers
   };
 
+  if (!isVulnerableMode && csrfToken && !['GET', 'HEAD', 'OPTIONS'].includes(options.method || 'GET')) {
+    headers['x-csrf-token'] = csrfToken;
+  }
+
   const response = await fetch(url, {
     ...options,
     headers,
-    credentials: isVulnerableMode ? 'omit' : 'include'
+    credentials: 'include'
   });
 
   if (!response.ok) {
@@ -78,15 +116,19 @@ async function apiCall(endpoint, options = {}) {
     throw new Error(error.error || 'API Error');
   }
 
-  return await response.json();
+  const data = await response.json();
+  if (data.csrfToken) {
+    csrfToken = data.csrfToken;
+    localStorage.setItem('csrfToken', data.csrfToken);
+  }
+
+  return data;
 }
 
 // Register
 async function register(username, email, password) {
   try {
-    // Use different endpoint based on backend mode
-    const endpoint = isVulnerableMode ? '/vulnerable/register' : '/auth/register';
-    const data = await apiCall(endpoint, {
+    const data = await apiCall('/auth/register', {
       method: 'POST',
       body: JSON.stringify({ username, email, password })
     });
@@ -101,9 +143,7 @@ async function register(username, email, password) {
 // Login
 async function login(email, password) {
   try {
-    // Use different endpoint based on backend mode
-    const endpoint = isVulnerableMode ? '/vulnerable/login' : '/auth/login';
-    const data = await apiCall(endpoint, {
+    const data = await apiCall(`/auth/login${getSessionFixationQuery()}`, {
       method: 'POST',
       body: JSON.stringify({ email, password })
     });
@@ -118,9 +158,7 @@ async function login(email, password) {
 // Login with username
 async function loginWithUsername(username, password) {
   try {
-    // Use different endpoint based on backend mode
-    const endpoint = isVulnerableMode ? '/vulnerable/login' : '/auth/login';
-    const data = await apiCall(endpoint, {
+    const data = await apiCall(`/auth/login${getSessionFixationQuery()}`, {
       method: 'POST',
       body: JSON.stringify({ username, password })
     });
@@ -130,6 +168,11 @@ async function loginWithUsername(username, password) {
   } catch (error) {
     showNotification(error.message, 'error');
   }
+}
+
+async function getCurrentSessionUser() {
+  const data = await apiCall('/auth/me');
+  return data.user;
 }
 
 // Articles
@@ -284,6 +327,8 @@ function updateNavigation() {
     userMenu.innerHTML = `
       <span>${currentUser.username}</span>
       ${currentUser.role === 'admin' ? '<a href="admin.html" class="nav-link">Dashboard</a>' : ''}
+      <a href="/profile/" class="nav-link">Profile</a>
+      <a href="/dashboard/" class="nav-link">Account</a>
       <a href="create-article.html" class="nav-link">Write</a>
       <button onclick="logout()" class="btn btn-primary">Logout</button>
     `;

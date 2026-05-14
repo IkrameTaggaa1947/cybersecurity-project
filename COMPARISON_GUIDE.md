@@ -347,7 +347,10 @@ cd backend && npm run start:session-vulnerable
 cd backend && npm run start:session-secure
 
 # Terminal 3: Run tests
-python3 test_session_fixation.py
+python test_session_fixation.py
+
+# Optional demo script
+python demo_session_fixation.py
 ```
 
 ### Manual Testing

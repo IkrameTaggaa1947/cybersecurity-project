@@ -141,10 +141,12 @@
       });
     }
 
-    loadUserFromStorage();  // Load token first
-    checkAuth();             // Then check authentication
-    updateNavigation();
-    loadArticleForEdit();
+    document.addEventListener('DOMContentLoaded', async () => {
+      await refreshUserFromSession();
+      if (!checkAuth()) return;
+      updateNavigation();
+      loadArticleForEdit();
+    });
   </script>
 </body>
 </html>

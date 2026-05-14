@@ -43,15 +43,35 @@ services:
   backend-vulnerable:
     build: ./backend
     container_name: blog-backend-vulnerable
-    command: node server_vulnerable.js
+    command: node server_session_vulnerable.js
     environment:
-      PORT: 5001
+      PORT_VULNERABLE: 5002
       DB_HOST: mysql
       DB_USER: blog_user
       DB_PASSWORD: blog_password
       DB_NAME: blog_platform
     ports:
-      - "5001:5001"
+      - "5002:5002"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - blog-network
+    restart: unless-stopped
+
+  backend-session-secure:
+    build: ./backend
+    container_name: blog-backend-session-secure
+    command: node server_session_secure.js
+    environment:
+      PORT_SECURE: 5003
+      NODE_ENV: development
+      DB_HOST: mysql
+      DB_USER: blog_user
+      DB_PASSWORD: blog_password
+      DB_NAME: blog_platform
+    ports:
+      - "5003:5003"
     depends_on:
       mysql:
         condition: service_healthy

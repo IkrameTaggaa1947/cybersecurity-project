@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard - BlogHub</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+
+<body>
+  <nav>
+    <div class="container nav-container">
+      <a href="../home.html" class="nav-brand">BlogHub</a>
+      <ul class="nav-menu">
+        <li><a href="../home.html" class="nav-link">Home</a></li>
+        <li><a href="../profile/?mode=vulnerable" class="nav-link">Profile</a></li>
+        <li><a href="../login.html" class="nav-link">Login</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main class="container">
+    <h1 style="margin: 2rem 0;">Account Dashboard</h1>
+    <div id="dashboardStatus" class="alert alert-info">Checking session...</div>
+
+    <div id="dashboardContent" class="dashboard-grid" style="display: none; margin-top: 1.5rem;">
+      <div class="dashboard-card">
+        <h3>Authenticated User</h3>
+        <div class="number" id="dashboardUsername" style="font-size: 1.5rem;">-</div>
+      </div>
+      <div class="dashboard-card">
+        <h3>Email</h3>
+        <div id="dashboardEmail" style="font-weight: 700; word-break: break-word;">-</div>
+      </div>
+      <div class="dashboard-card">
+        <h3>Role</h3>
+        <div class="number" id="dashboardRole" style="font-size: 1.5rem;">-</div>
+      </div>
+      <div class="dashboard-card">
+        <h3>Backend</h3>
+        <div id="dashboardBackend" style="font-weight: 700;">-</div>
+      </div>
+    </div>
+  </main>
+
+  <script src="../js/api.js"></script>
+  <script>
+    async function loadAccountDashboard() {
+      const status = document.getElementById('dashboardStatus');
+      const content = document.getElementById('dashboardContent');
+
+      try {
+        const user = await getCurrentSessionUser();
+        status.className = 'alert alert-success';
+        status.textContent = `Session accepted. The server identifies this browser as ${user.username}.`;
+        content.style.display = 'grid';
+        document.getElementById('dashboardUsername').textContent = user.username || '-';
+        document.getElementById('dashboardEmail').textContent = user.email || '-';
+        document.getElementById('dashboardRole').textContent = user.role || '-';
+        document.getElementById('dashboardBackend').textContent = isVulnerableMode
+          ? 'Vulnerable: localhost:5002'
+          : 'Secure: localhost:5003';
+      } catch (error) {
+        status.className = 'alert alert-error';
+        status.textContent = `Access denied: ${error.message}`;
+        content.style.display = 'none';
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', loadAccountDashboard);
+  </script>
+</body>
+
+</html>

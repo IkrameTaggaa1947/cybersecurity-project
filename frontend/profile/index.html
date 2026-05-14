@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile - BlogHub</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+
+<body>
+  <nav>
+    <div class="container nav-container">
+      <a href="../home.html" class="nav-brand">BlogHub</a>
+      <ul class="nav-menu">
+        <li><a href="../home.html" class="nav-link">Home</a></li>
+        <li><a href="../login.html" class="nav-link">Login</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div class="form-container">
+      <h2>Profile</h2>
+      <div id="modeBadge" style="margin-bottom: 1rem; font-weight: 700;"></div>
+      <div id="profileStatus" class="alert alert-info">Checking session...</div>
+      <div id="profileCard" style="display: none;">
+        <div class="form-group">
+          <label>Username</label>
+          <input type="text" id="username" readonly>
+        </div>
+        <div class="form-group">
+          <label>Email</label>
+          <input type="text" id="email" readonly>
+        </div>
+        <div class="form-group">
+          <label>Role</label>
+          <input type="text" id="role" readonly>
+        </div>
+        <div class="form-group">
+          <label>User ID</label>
+          <input type="text" id="userId" readonly>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="../js/api.js"></script>
+  <script>
+    async function loadProfile() {
+      const status = document.getElementById('profileStatus');
+      const card = document.getElementById('profileCard');
+      const modeBadge = document.getElementById('modeBadge');
+
+      modeBadge.textContent = isVulnerableMode
+        ? 'Vulnerable backend: localhost:5002'
+        : 'Secure backend: localhost:5003';
+      modeBadge.style.color = isVulnerableMode ? '#d32f2f' : '#388e3c';
+
+      try {
+        const user = await getCurrentSessionUser();
+        status.className = 'alert alert-success';
+        status.textContent = `Authenticated as ${user.username}`;
+        card.style.display = 'block';
+        document.getElementById('username').value = user.username || '';
+        document.getElementById('email').value = user.email || '';
+        document.getElementById('role').value = user.role || '';
+        document.getElementById('userId').value = user.id || '';
+      } catch (error) {
+        status.className = 'alert alert-error';
+        status.textContent = `Not authenticated: ${error.message}`;
+        card.style.display = 'none';
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', loadProfile);
+  </script>
+</body>
+
+</html>

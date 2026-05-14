@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
+    "start:session-vulnerable": "node server_session_vulnerable.js",
     "start:session-secure": "node server_session_secure.js"
   },
   "dependencies": {
